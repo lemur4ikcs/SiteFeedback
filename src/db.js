@@ -40,13 +40,22 @@ export function dbFor(db) {
     await run('INSERT OR IGNORE INTO tickets(visitor,site,info,uid) VALUES(?,?,?,?)',visitor,site,info,uid||t?.uid||null)
     return current(visitor,site)
   }
-  async function finish(t,status) {
+  async function finish(t,status,notice) {
     if(!['done','spam'].includes(status)||t.status!=='open')return false
-    const statements=[sql("UPDATE tickets SET status=? WHERE id=? AND status='open'",status,t.id)]
+    // D1 executes the batch atomically. Check the live status in both statements
+    // so two callbacks for the same topic cannot insert two notices.
+    const statements=[]
+    if(status==='done')statements.push(sql(
+      `INSERT INTO messages(ticket,nonce,role,body,at,delivered)
+       SELECT id,?, 'operator', ?, ?, CASE WHEN uid IS NULL THEN 1 ELSE 0 END
+       FROM tickets WHERE id=? AND status='open'`,
+      'done:'+t.id,notice,Date.now(),t.id))
+    const statusIndex=statements.length
+    statements.push(sql("UPDATE tickets SET status=? WHERE id=? AND status='open'",status,t.id))
     if(status==='spam')for(const key of [t.visitor,t.uid].filter(Boolean))
       statements.push(sql('INSERT OR IGNORE INTO blocked VALUES(?)',key))
     const result=await db.batch(statements)
-    return !!result[0].meta.changes
+    return !!result[statusIndex].meta.changes
   }
   async function state(visitor,site,cursor) {
     const t=await current(visitor,site)

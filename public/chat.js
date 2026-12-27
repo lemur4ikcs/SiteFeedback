@@ -76,7 +76,7 @@ function apply(data){
   $('form').hidden=spam
   $('#link').hidden=spam||!$('#go').hidden
   if(spam)$('#go').hidden=true
-  notice(spam?'Диалог заблокирован.':data.status==='done'?'Обращение решено. Новое сообщение откроет следующее.':data.linked?'Telegram подключён. Ответы придут в оба чата.':'')
+  notice(spam?'Диалог заблокирован.':data.linked?'Telegram подключён. Ответы придут в оба чата.':'')
   if(data.messages.length&&follow)log.scrollTop=log.scrollHeight
   interval=data.messages.length===100?50:data.messages.length?3000:Math.min(interval*1.4,after&&data.status==='open'?9500:30000)
 }

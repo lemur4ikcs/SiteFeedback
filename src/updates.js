@@ -23,12 +23,24 @@ export async function receive(d,api,c,files,update){
     }
     if(String(chat?.id)!==c.staff||who!==c.owner)return ack('Нет доступа')
     const t=await d.byThread(q.message.message_thread_id||0)
-    if(!t||!await d.finish(t,action))return ack('Действие недоступно')
-    await ack(action==='done'?'Решено':'Спам')
+    if(!t)return ack('Действие недоступно')
+    const notice='✅ Мы обработали ваше обращение №'+t.id+'.\n\nЕсли остались вопросы, напишите нам в этом чате. Мы поможем!'
+    if(!await d.finish(t,action,notice))return ack('Действие недоступно')
+    let feedback=action==='done'?'Решено':'Спам'
+    if(action==='done'&&t.uid){
+      // A regular operator reply has a button pointing to an open ticket.
+      // The final message has no such button and must precede topic cleanup.
+      try{
+        await api.send(t.uid,sites[t.site]+'\n\n'+notice)
+        await d.run('UPDATE messages SET delivered=1 WHERE nonce=?','done:'+t.id)
+      }catch{
+        feedback='Решено. Не удалось подтвердить доставку в Telegram.'
+      }
+    }
+    await ack(feedback)
     const topic={chat_id:c.staff,message_thread_id:t.thread}
     await api.call('editForumTopic',{...topic,name:title({...t,status:action})}).catch(()=>{})
-    await api.call('closeForumTopic',topic)
-    if(t.uid&&action==='done')await api.send(t.uid,sites[t.site]+' · Обращение №'+t.id+' решено.').catch(()=>{})
+    await api.call('closeForumTopic',topic).catch(()=>{})
     return
   }
   const m=update.message
