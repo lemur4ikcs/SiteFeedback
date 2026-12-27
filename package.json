@@ -11,5 +11,21 @@
   "devDependencies": {
     "wrangler": "^4.40.0"
   },
-  "license": "GPL-3.0-only"
+  "license": "GPL-3.0-only",
+  "cloudflare": {
+    "bindings": {
+      "BOT_TOKEN": {
+        "description": "Токен нового бота из [@BotFather](https://t.me/BotFather). Вставьте целиком. Не публикуйте его в GitHub."
+      },
+      "SETUP_KEY": {
+        "description": "Придумайте отдельный случайный пароль для тестового стенда, не менее 16 символов. Сохраните его для входа после установки."
+      },
+      "DB": {
+        "description": "Отдельная база данных D1 для обращений и истории."
+      },
+      "FILES": {
+        "description": "Временное хранилище вложений Workers KV. Срок хранения — 7 дней."
+      }
+    }
+  }
 }

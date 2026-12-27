@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import {setTimeout as delay} from 'node:timers/promises'
+
+const base='http://127.0.0.1:8787'
+for(let i=0;i<30;i++){
+  try{if((await fetch(base)).ok)break}catch{}
+  await delay(1000)
+}
+const html=await (await fetch(base+'/chat')).text()
+assert.match(html,/id="messages"/)
+const result=await fetch(base+'/api/login',{
+  method:'POST',headers:{Origin:base,'Content-Type':'application/json'},
+  body:JSON.stringify({password:process.env.TEST_KEY})
+})
+assert.equal(result.status,200)
+assert.match((await result.json()).command,/^\/setup_[0-9a-f]{20}$/)
+const cookie=result.headers.get('set-cookie').split(';')[0]
+const session=await fetch(base+'/api/session',{headers:{cookie}})
+assert.equal(session.status,200)
+assert.equal((await session.json()).ready,false)
+assert.equal((await fetch(base+'/telegram',{method:'POST'})).status,403)
+console.log('PASS workerd: static assets, session, D1 bootstrap, webhook guard')
