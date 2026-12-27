@@ -1,0 +1,27 @@
+body{background:transparent;height:100dvh;font-size:14px}
+#launch{height:100%;width:100%;border-radius:50%;display:grid;place-items:center}
+#launch b{position:absolute;background:#cf492e;border-radius:20px;top:3px;right:4px;padding:1px 5px}
+main{height:100%;display:flex;flex-direction:column;background:#f5f8f7}
+header{height:auto;flex:none;padding:20px;gap:12px;color:white;background:linear-gradient(112deg,#09654f,#0c816c)}
+.avatar{width:45px;height:45px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:white;color:#076749}
+strong{font-size:17px}
+#domain{display:block;color:#dbf5e9;font-size:13px;margin-top:3px}
+#close{background:none;margin-left:auto;font-size:23px;padding:7px}
+#log{flex:1;overflow:auto;padding:17px;scrollbar-width:thin}
+article{width:fit-content;max-width:87%;border-radius:17px 17px 17px 5px;padding:12px 15px;box-shadow:0 1px 3px #1628200e;background:white;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.visitor{background:#d9f5ea;margin-left:auto;border-radius:17px 17px 5px}
+article button,article small{display:block;font-size:12px}
+article button{color:#115a90;background:none;padding:4px 0;text-align:left;overflow-wrap:anywhere;max-width:100%}
+article small{text-align:right;margin-top:3px}
+section{padding:0 15px 15px;display:grid;gap:10px}
+#info,#file{font-size:12px;color:#425853;overflow-wrap:anywhere}
+#info:empty{display:none}
+#link,#go{width:100%;text-align:center;color:#126999;background:#e3f2fc;padding:12px 8px;border-radius:13px;font-size:14px}
+#file,form{display:flex;align-items:center;margin:0;gap:6px;min-width:0}
+form{padding:8px;background:white;border-radius:18px;border:1px solid #dfe5e5}
+#attach,#file button{background:none;color:#3e5b55;padding:7px}
+#send{width:39px;height:39px;flex:none;border-radius:50%;padding:0;font-size:22px}
+textarea{flex:1;min-width:0;resize:none;max-height:90px;padding:0;border:0;background:transparent;font-size:16px;outline:none!important}
+form:focus-within{border-color:#0b8d71}
+textarea::placeholder{font-size:14px}
+@media(max-height:500px){header{padding:7px 12px}section{gap:4px;padding:0 10px 5px}textarea{max-height:55px}#link,#go{padding:7px}}
