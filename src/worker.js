@@ -100,6 +100,10 @@ export default {
     try{return await handle(request,env,telegram(env.BOT_TOKEN))}
     catch(error){
       if(error instanceof UserError)return json({error:error.message},error.status)
+      if(new URL(request.url).pathname==='/api/connect'){
+        const storage=String(error?.message||'').includes('D1_')
+        return json({error:storage?'Не удалось сохранить настройки группы в D1. Проверьте привязку DB.':'Не удалось завершить настройку группы. Повторите проверку подключения.'},503)
+      }
       return json({error:'Не удалось завершить запрос. Проверьте подключения D1, KV и Telegram и повторите.'},503)
     }
   }

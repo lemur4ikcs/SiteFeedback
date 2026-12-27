@@ -4,15 +4,46 @@ export class UserError extends Error {
   constructor(message,status=400){super(message);this.status=status}
 }
 
-export function telegram(token) {
+export function telegram(token, transport = request => fetch(request)) {
   const base='https://api.telegram.org/'
+  async function sendRequest(path,method,options={}) {
+    let response
+    try {
+      // Manual mode works with the pinned Workers date. Do not send bot credentials
+      // to a redirect target or include request URLs in diagnostic messages.
+      const request=new Request(base+path,{
+        ...options,redirect:'manual',signal:AbortSignal.timeout(15000)
+      })
+      response=await transport(request)
+    } catch (error) {
+      const problem=error?.name==='TimeoutError'||error?.name==='AbortError'
+        ? 'Время ожидания истекло. Повторите попытку.'
+        : 'Не удалось связаться с Telegram. Повторите попытку.'
+      throw new UserError('Telegram · '+method+'. '+problem,502)
+    }
+    const status=response.status
+    if(status>=300&&status<400)
+      throw new UserError('Telegram · '+method+'. Перенаправление отклонено.',502)
+    if(!response.ok){
+      const hint={
+        401:'Проверьте BOT_TOKEN в секретах Cloudflare.',
+        403:'Проверьте, что бот добавлен в группу и имеет право управлять темами.',
+        404:'Проверьте BOT_TOKEN в секретах Cloudflare.',
+        409:'Остановите другие запущенные копии бота и повторите попытку.',
+        429:'Слишком много запросов. Подождите минуту и повторите.'
+      }[status]||'Проверьте настройки бота и повторите попытку.'
+      throw new UserError('Telegram · '+method+' ('+status+'). '+hint,502)
+    }
+    return response
+  }
   async function call(method,data={}) {
     const form=data instanceof FormData
-    const response=await fetch(base+'bot'+token+'/'+method,{
+    const response=await sendRequest('bot'+token+'/'+method,method,{
       method:'POST',headers:form?{}:{'content-type':'application/json'},
-      body:form?data:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(15000)})
-    const output=await response.json()
-    if(!output.ok)throw new UserError('Telegram · '+method+' ('+response.status+'). Проверьте токен и права бота.',502)
+      body:form?data:JSON.stringify(data)})
+    const output=await response.json().catch(()=>null)
+    if(!output?.ok || output.result==null)
+      throw new UserError('Telegram · '+method+'. Получен неожиданный ответ.',502)
     return output.result
   }
   const send=(chat_id,text,extra={})=>call('sendMessage',{chat_id,text,link_preview_options:{is_disabled:true},...extra})
@@ -27,8 +58,7 @@ export function telegram(token) {
     if(attachment.file_size>limit)throw new UserError('Можно отправить файл до 5 МБ.')
     const info=await call('getFile',{file_id:attachment.file_id})
     if(!info.file_path||info.file_size>limit)throw new UserError('Можно отправить файл до 5 МБ.')
-    const r=await fetch(base+'file/bot'+token+'/'+info.file_path,{redirect:'error',signal:AbortSignal.timeout(15000)})
-    if(!r.ok)throw new Error('Telegram download failed')
+    const r=await sendRequest('file/bot'+token+'/'+info.file_path,'download')
     const blob=await r.blob()
     if(!blob.size||blob.size>limit)throw new UserError('Не удалось прочитать файл до 5 МБ.')
     return {blob,name:normalizeName(attachment.file_name||info.file_path.split('/').pop())}
@@ -43,7 +73,7 @@ export async function connect(d,api,c,origin) {
   if(old.url&&old.url!==url)throw new UserError('У бота уже настроен другой webhook. Отключите прежнюю интеграцию или создайте тестового бота.')
   if(!c.staff){
     const updates=await api.call('getUpdates',{timeout:0,limit:100,allowed_updates:['message','callback_query']})
-    const m=updates.map(u=>u.message).find(v=>v?.text==='/setup_'+c.code && ['supergroup','group'].includes(v.chat.type))
+    const m=updates.map(u=>u.message).reverse().find(v=>v?.text?.trim()==='/setup_'+c.code && ['supergroup','group'].includes(v.chat.type))
     if(!m)throw new UserError('Команда не найдена. Отправьте её в «Общую» тему от своего профиля и повторите проверку.')
     if(m.sender_chat||!m.from||m.from.is_bot)throw new UserError('Отключите анонимность администратора.')
     const chat=await api.call('getChat',{chat_id:m.chat.id})

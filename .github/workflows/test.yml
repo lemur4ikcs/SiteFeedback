@@ -20,7 +20,7 @@ jobs:
           echo "BOT_TOKEN=$(openssl rand -hex 20)" > .dev.vars
           export TEST_KEY=$(openssl rand -hex 20)
           echo "SETUP_KEY=$TEST_KEY" >> .dev.vars
-          npx wrangler dev --local --port 8787 > /tmp/worker.log 2>&1 &
+          npx wrangler dev tests/workerd-entry.js --local --port 8787 > /tmp/worker.log 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
           node tests/local.mjs || { tail -40 /tmp/worker.log; exit 1; }

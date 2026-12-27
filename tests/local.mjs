@@ -20,3 +20,13 @@ assert.equal(session.status,200)
 assert.equal((await session.json()).ready,false)
 assert.equal((await fetch(base+'/telegram',{method:'POST'})).status,403)
 console.log('PASS workerd: static assets, session, D1 bootstrap, webhook guard')
+
+const pairing=await fetch(base+'/api/connect',{
+  method:'POST',headers:{Origin:base,cookie,'Content-Type':'application/json'},body:'{}'
+})
+assert.equal(pairing.status,200)
+const resultBody=await pairing.json()
+assert.equal(resultBody.ready,true)
+assert.equal(resultBody.registered,true)
+assert.equal(resultBody.file,'attachment')
+console.log('PASS workerd: pairing, mock webhook registration and attachment; legacy redirect rejected:',resultBody.legacyRejected)
