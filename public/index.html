@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Диалог · Тест поддержки</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/demo.js" defer></script>
+</head>
+<body>
+<header><b class="brand">Диалог</b><span class="badge">Тест поддержки</span><nav aria-label="Сайты"></nav></header>
+<main id="setup">
+ <div class="card">
+   <div class="logo">✳</div>
+   <h1>Подключение Telegram</h1>
+   <p id="step">Проверяем настройки…</p>
+   <form id="login" hidden>
+     <label for="key">Пароль стенда · SETUP_KEY</label>
+     <input id="key" type="password" autocomplete="current-password" required minlength="16">
+     <button>Войти</button>
+     <small>Токен бота сюда вводить не нужно.</small>
+   </form>
+   <div id="pair" hidden>
+      <code id="command"></code><button id="copy">Скопировать команду</button>
+      <button id="connect">Проверить и подключить</button>
+   </div>
+   <p role="status" id="notice"></p>
+ </div>
+</main>
+<main id="demo" hidden>
+  <div class="hero">
+    <strong id="name"></strong>
+    <div><p id="place"></p><h1 id="title"></h1><p id="offer"></p>
+    <button id="ask">Задать вопрос ↗</button></div>
+    <small>Пример сайта · <span id="host"></span></small>
+  </div>
+</main>
+</body></html>
