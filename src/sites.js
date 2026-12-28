@@ -2,6 +2,7 @@ export const sites = { sever: 'sever.test', forma: 'forma.test', zerno: 'zerno.t
 export const validSite = site => typeof site === 'string' && Object.hasOwn(sites, site)
 export const limit = 5 * 1024 * 1024
 export const labels = { open: '🔴', done: '✅', spam: '🚫' }
+export const resolvedNotice = '✅ Мы обработали ваше обращение.'
 export const actions = { inline_keyboard: [[
   {text:'✅ Решено',callback_data:'done'}, {text:'🚫 Спам',callback_data:'spam'}
 ]] }

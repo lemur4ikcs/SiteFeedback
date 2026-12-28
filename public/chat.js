@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s)
 const {site,token,open,path}=Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
 const field=$('textarea'), log=$('#log'),upload=$('#upload')
 const drafts='draft:'+site+':'+token
-let after=0,expanded=open==='true',active=true,unread=0,ticket,latest={},loading=false,rev=0,queue=Promise.resolve(),sending=0
+let after=0,expanded=open==='true',active=true,unread=0,afterResolution=false,latest={},loading=false,rev=0,queue=Promise.resolve(),sending=0
 let interval=4000,nextCheck,linkTimer
 function display(value){
   expanded=value
@@ -34,12 +34,12 @@ async function request(action,data){
 }
 function notice(text){$('#info').textContent=text}
 function append(m){
-  if(ticket&&ticket!==m.ticket){
+  if(afterResolution){
     const sep=document.createElement('small')
-    sep.textContent='Обращение №'+m.ticket
+    sep.textContent='Новое обращение'
     $('#messages').append(sep)
   }
-  ticket=m.ticket
+  afterResolution=m.resolved
   const el=document.createElement('article')
   el.className=m.role
   el.textContent=m.body
@@ -69,7 +69,7 @@ function append(m){
 function apply(data){
   const follow=!after||sending||log.scrollHeight-log.scrollTop-log.clientHeight<60
   for(const m of data.messages)if(m.id>after)append(m)
-  $('#domain').textContent=site+'.test'+(data.ticket?' · №'+data.ticket:'')
+  $('#domain').textContent=site+'.test'
   if(data.linked&&!latest.linked)resetLink()
   latest=data
   const spam=data.status==='spam'

@@ -21,6 +21,11 @@ export function harness(){
   const env={DB:db,FILES:{get:key=>files.get(key),put:(k,v)=>files.set(k,v)},BOT_TOKEN:crypto.randomUUID(),SETUP_KEY:crypto.randomUUID()}
   const calls=[]
   let command,thread=200,session
+  function sent(message){
+    const message_id=calls.length+1
+    calls.push({...message,message_id})
+    return {message_id}
+  }
   const api={
     async call(method,data){
       calls.push({method,data})
@@ -32,8 +37,8 @@ export function harness(){
       if(method==='createForumTopic')return {message_thread_id:++thread}
       return true
     },
-    async send(chat,text,extra){calls.push({chat,text,extra})},
-    async file(chat,blob,name){calls.push({chat,name,blob})}
+    async send(chat,text,extra){return sent({chat,text,extra})},
+    async file(chat,blob,name,extra){return sent({chat,name,blob,extra})}
   }
   const visitor=crypto.randomUUID()
   const request=(path,body,headers={})=>handle(new Request('https://support.example'+path,{

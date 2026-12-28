@@ -1,3 +1,7 @@
+import {resolvedNotice} from './sites.js'
+
+// Also create this lazily for installations already receiving webhooks.
+const replyTable = 'CREATE TABLE IF NOT EXISTS telegram_replies(uid TEXT, message_id INTEGER, ticket INTEGER, PRIMARY KEY(uid,message_id)) WITHOUT ROWID'
 // Cloudflare D1, no local filesystem and no migration command at deploy time.
 export const schema = [
   "CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY, code TEXT, hook TEXT, owner TEXT, staff TEXT, bot TEXT, ready INTEGER DEFAULT 0)",
@@ -7,6 +11,7 @@ export const schema = [
   "CREATE INDEX IF NOT EXISTS byTelegram ON tickets(uid,site,id)",
   "CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, ticket INTEGER, nonce TEXT UNIQUE, role TEXT, body TEXT, file TEXT, name TEXT, at INTEGER, delivered INTEGER DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS byTicket ON messages(ticket,id)",
+  replyTable,
   "CREATE TABLE IF NOT EXISTS sessions(uid TEXT PRIMARY KEY,site TEXT,visitor TEXT)",
   "CREATE TABLE IF NOT EXISTS links(code TEXT PRIMARY KEY,visitor TEXT,site TEXT,expires INTEGER, UNIQUE(visitor,site))",
   "CREATE TABLE IF NOT EXISTS blocked(identity TEXT PRIMARY KEY)",
@@ -21,6 +26,17 @@ export function dbFor(db) {
   const current=(v,s)=>one('SELECT * FROM tickets WHERE visitor=? AND site=? ORDER BY id DESC LIMIT 1',v,s)
   const byThread=id=>one('SELECT * FROM tickets WHERE thread=?',id)
   const byId=id=>one('SELECT * FROM tickets WHERE id=?',id)
+  async function byReply(uid,messageId) {
+    await run(replyTable)
+    return one('SELECT ticket FROM telegram_replies WHERE uid=? AND message_id=?',uid,messageId)
+  }
+  async function delivered(id,t,sent) {
+    const mark=sql('UPDATE messages SET delivered=1 WHERE id=?',id)
+    if(!sent.length)return mark.run()
+    const refs=sent.filter(m=>m?.message_id>0).map(m=>sql(
+      'INSERT OR IGNORE INTO telegram_replies(uid,message_id,ticket) VALUES(?,?,?)',t.uid,m.message_id,t.id))
+    await db.batch([sql(replyTable),...refs,mark])
+  }
   const blocked=key=>one('SELECT 1 FROM blocked WHERE identity=?',key)
   const choose=(uid,site,v)=>run('INSERT OR REPLACE INTO sessions VALUES(?,?,?)',uid,site,v)
   async function init() {
@@ -40,7 +56,7 @@ export function dbFor(db) {
     await run('INSERT OR IGNORE INTO tickets(visitor,site,info,uid) VALUES(?,?,?,?)',visitor,site,info,uid||t?.uid||null)
     return current(visitor,site)
   }
-  async function finish(t,status,notice) {
+  async function finish(t,status) {
     if(!['done','spam'].includes(status)||t.status!=='open')return false
     // D1 executes the batch atomically. Check the live status in both statements
     // so two callbacks for the same topic cannot insert two notices.
@@ -49,7 +65,7 @@ export function dbFor(db) {
       `INSERT INTO messages(ticket,nonce,role,body,at,delivered)
        SELECT id,?, 'operator', ?, ?, CASE WHEN uid IS NULL THEN 1 ELSE 0 END
        FROM tickets WHERE id=? AND status='open'`,
-      'done:'+t.id,notice,Date.now(),t.id))
+      'done:'+t.id,resolvedNotice,Date.now(),t.id))
     const statusIndex=statements.length
     statements.push(sql("UPDATE tickets SET status=? WHERE id=? AND status='open'",status,t.id))
     if(status==='spam')for(const key of [t.visitor,t.uid].filter(Boolean))
@@ -59,12 +75,17 @@ export function dbFor(db) {
   }
   async function state(visitor,site,cursor) {
     const t=await current(visitor,site)
-    const messages=await list('SELECT m.id,m.ticket,m.role,m.body,m.name,m.at,m.delivered FROM messages m JOIN tickets t ON t.id=m.ticket WHERE t.visitor=? AND t.site=? AND m.id>? ORDER BY m.id LIMIT 100',visitor,site,Number(cursor)||0)
-    return {ticket:t?.id,status:t?.status,linked:!!t?.uid,messages}
+    const messages=await list(
+      `SELECT m.id,m.role,m.body,m.name,m.at,m.delivered,m.nonce=('done:'||m.ticket) AS resolved
+       FROM messages m JOIN tickets t ON t.id=m.ticket
+       WHERE t.visitor=? AND t.site=? AND m.id>? ORDER BY m.id LIMIT 100`,visitor,site,Number(cursor)||0)
+    // Hide numbers in historical system notices without editing the stored conversation.
+    for(const m of messages)if(m.resolved)m.body=resolvedNotice
+    return {status:t?.status,linked:!!t?.uid,messages}
   }
   async function save(t,nonce,role,body,file=null,name=null) {
     await run("INSERT OR IGNORE INTO messages(ticket,nonce,role,body,file,name,at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM tickets WHERE id=? AND status='open')",t.id,nonce,role,body,file,name,Date.now(),t.id)
     return one('SELECT * FROM messages WHERE nonce=? AND ticket=?',nonce,t.id)
   }
-  return {one,run,list,config,current,byThread,byId,blocked,choose,init,allowed,open,finish,state,save}
+  return {one,run,list,config,current,byThread,byId,byReply,delivered,blocked,choose,init,allowed,open,finish,state,save}
 }

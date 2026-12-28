@@ -108,6 +108,7 @@ async function ensureTopic(d,api,c,t) {
 // Send fresh text and documents. Telegram usernames and forwarded headers stay private.
 export async function deliver(d,api,c,t,m,blob,source) {
   if(!m||m.delivered)return
+  const sent=[]
   if(m.role==='visitor'){
     const thread=await ensureTopic(d,api,c,t)
     const options={message_thread_id:thread,reply_markup:actions}
@@ -119,12 +120,19 @@ export async function deliver(d,api,c,t,m,blob,source) {
     }
     if(blob)await api.file(c.staff,blob,m.name,{message_thread_id:thread})
   }else if(t.uid){
-    const prefix=sites[t.site]+' · №'+t.id
-    const opts={reply_markup:{inline_keyboard:[[{text:'Ответить по этому обращению',callback_data:'answer:'+t.id}]]}}
+    const prefix=sites[t.site]
+    const text=m.body?prefix+'\n\n'+m.body:prefix
     await d.run('DELETE FROM sessions WHERE uid=? AND (visitor<>? OR site<>?)',t.uid,t.visitor,t.site)
-    if(m.body.length+prefix.length<4094)await api.send(t.uid,prefix+'\n\n'+m.body,opts)
-    else {await api.send(t.uid,prefix,opts);await api.send(t.uid,m.body)}
-    if(blob)await api.file(t.uid,blob,m.name,opts)
+    if(blob&&text.length<=1024){
+      sent.push(await api.file(t.uid,blob,m.name,{caption:text}))
+    }else{
+      if(text.length<=4096)sent.push(await api.send(t.uid,text))
+      else {
+        sent.push(await api.send(t.uid,prefix))
+        sent.push(await api.send(t.uid,m.body))
+      }
+      if(blob)sent.push(await api.file(t.uid,blob,m.name,{caption:prefix}))
+    }
   }
-  await d.run('UPDATE messages SET delivered=1 WHERE id=?',m.id)
+  await d.delivered(m.id,t,sent)
 }

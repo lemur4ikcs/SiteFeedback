@@ -1,4 +1,4 @@
-import {sites,siteKeys,validSite,title} from './sites.js'
+import {sites,siteKeys,validSite,title,resolvedNotice} from './sites.js'
 import {deliver,UserError} from './telegram.js'
 
 export async function receive(d,api,c,files,update){
@@ -14,24 +14,22 @@ export async function receive(d,api,c,files,update){
         return start(d,api,who,action.slice(5))
       }
       if(action.startsWith('answer:')){
-        const t=await d.byId(action.slice(7))
-        if(!t||t.uid!==who||t.status!=='open')return ack('Обращение закрыто')
-        await d.choose(who,t.site,t.visitor)
-        await ack('Выбрано №'+t.id)
-        return api.send(who,sites[t.site]+' · №'+t.id+' — напишите ответ.')
+        // Retire buttons on older messages without changing the active conversation.
+        await ack()
+        if(String(chat.id)===who&&q.message.message_id)
+          await api.call('editMessageReplyMarkup',{chat_id:chat.id,message_id:q.message.message_id}).catch(()=>{})
+        return
       }
     }
     if(String(chat?.id)!==c.staff||who!==c.owner)return ack('Нет доступа')
     const t=await d.byThread(q.message.message_thread_id||0)
     if(!t)return ack('Действие недоступно')
-    const notice='✅ Мы обработали ваше обращение №'+t.id+'.'
-    if(!await d.finish(t,action,notice))return ack('Действие недоступно')
+    if(!await d.finish(t,action))return ack('Действие недоступно')
     let feedback=action==='done'?'Решено':'Спам'
     if(action==='done'&&t.uid){
-      // A regular operator reply has a button pointing to an open ticket.
-      // The final message has no such button and must precede topic cleanup.
+      // Deliver the final message before cleaning up the topic.
       try{
-        await api.send(t.uid,notice)
+        await api.send(t.uid,resolvedNotice)
         await d.run('UPDATE messages SET delivered=1 WHERE nonce=?','done:'+t.id)
       }catch{
         feedback='Решено. Не удалось подтвердить доставку в Telegram.'
@@ -71,19 +69,26 @@ export async function receive(d,api,c,files,update){
       }
       return start(d,api,uid,arg)
     }
-    const session=await d.one('SELECT * FROM sessions WHERE uid=?',uid)
-    if(!session)return api.send(uid,'Выберите сайт',siteKeysMarkup())
-    if(await d.blocked(session.visitor))return
-    if(m.reply_to_message?.from?.is_bot){
-      const original=m.reply_to_message.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data
-      if(original?.startsWith('answer:')){
-        const target=await d.byId(original.slice(7))
-        if(!target||target.uid!==uid||target.status!=='open'||target.visitor!==session.visitor||target.site!==session.site)
-          return api.send(uid,'Выберите нужное обращение кнопкой под ответом.')
+    // Telegram message IDs are unique within a chat. Old buttons predate the mapping.
+    const reply=m.reply_to_message
+    if(reply?.from?.is_bot&&reply.from.username===c.bot){
+      const ref=reply.message_id&&await d.byReply(uid,reply.message_id)
+      const legacy=reply.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data
+      const id=ref?.ticket||/^answer:(\d+)$/.exec(legacy)?.[1]
+      if(id){
+        t=await d.byId(id)
+        if(!t||t.uid!==uid||t.status!=='open'||await d.blocked(t.visitor))
+          return api.send(uid,'Этот диалог недоступен.')
+        await d.choose(uid,t.site,t.visitor)
       }
     }
-    t=await d.open(session.visitor,session.site,'',uid)
-    if(t.status!=='open')return
+    if(!t){
+      const session=await d.one('SELECT * FROM sessions WHERE uid=?',uid)
+      if(!session)return api.send(uid,'Выберите сайт',siteKeysMarkup())
+      if(await d.blocked(session.visitor))return
+      t=await d.open(session.visitor,session.site,'',uid)
+      if(t.status!=='open')return
+    }
   }
   const attachment=m.document||m.video||m.photo?.at(-1)
   if(!attachment&&!m.text){
