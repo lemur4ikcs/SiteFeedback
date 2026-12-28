@@ -40,6 +40,8 @@ try{
  h.setCommand(command)
  await p.click('#connect')
  const chat=p.frameLocator('iframe:visible')
+ assert.equal(await chat.locator('header strong').textContent(),'Поддержка')
+ assert.equal(await chat.locator('#log > article').textContent(),'Опишите проблему или задайте вопрос. Можно приложить файл до 5 МБ')
  await chat.locator('#upload').setInputFiles({name:'screen.txt',mimeType:'text/plain',buffer:Buffer.from('test')})
  await chat.locator('textarea').fill('Нужна помощь')
  await chat.locator('#send').click()

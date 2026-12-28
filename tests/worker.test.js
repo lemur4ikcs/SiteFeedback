@@ -73,7 +73,7 @@ test('private group and owner required',async()=>{
  assert.equal((await d.config()).staff,null)
 })
 
-const resolved = id => '✅ Мы обработали ваше обращение №'+id+'.\n\nЕсли остались вопросы, напишите нам в этом чате. Мы поможем!'
+const resolved = id => '✅ Мы обработали ваше обращение №'+id+'.'
 test('web resolution is a single persistent support message, scoped to the original conversation',async()=>{
  const {request,setup,webhook,calls}=harness()
  await setup()
@@ -104,7 +104,10 @@ test('direct Telegram resolution is sent once even when the group topic cannot b
  const {setup,webhook,calls,api}=harness()
  await setup()
  await webhook(visitor(123,'/start forma'))
+ const afterStart=calls.length
+ const replies=()=>calls.slice(afterStart).filter(c=>c.chat==='123').map(c=>c.text)
  await webhook(visitor(123,'Проверка'))
+ assert.deepEqual(replies(),[])
  const call=api.call
  api.call=async(method,args)=>{
    if(method==='closeForumTopic')throw Error('topic already closed')
@@ -112,7 +115,7 @@ test('direct Telegram resolution is sent once even when the group topic cannot b
  }
  await webhook(status('done'))
  await webhook(status('done'))
- assert.deepEqual(calls.filter(c=>c.chat==='123'&&c.text?.includes('обработали')).map(c=>c.text),['forma.test\n\n'+resolved(1)])
+ assert.deepEqual(replies(),[resolved(1)])
 })
 test('a Telegram delivery error is reported to the operator without losing the web notice',async()=>{
  const {request,setup,webhook,calls,api}=harness()

@@ -24,14 +24,14 @@ export async function receive(d,api,c,files,update){
     if(String(chat?.id)!==c.staff||who!==c.owner)return ack('Нет доступа')
     const t=await d.byThread(q.message.message_thread_id||0)
     if(!t)return ack('Действие недоступно')
-    const notice='✅ Мы обработали ваше обращение №'+t.id+'.\n\nЕсли остались вопросы, напишите нам в этом чате. Мы поможем!'
+    const notice='✅ Мы обработали ваше обращение №'+t.id+'.'
     if(!await d.finish(t,action,notice))return ack('Действие недоступно')
     let feedback=action==='done'?'Решено':'Спам'
     if(action==='done'&&t.uid){
       // A regular operator reply has a button pointing to an open ticket.
       // The final message has no such button and must precede topic cleanup.
       try{
-        await api.send(t.uid,sites[t.site]+'\n\n'+notice)
+        await api.send(t.uid,notice)
         await d.run('UPDATE messages SET delivered=1 WHERE nonce=?','done:'+t.id)
       }catch{
         feedback='Решено. Не удалось подтвердить доставку в Telegram.'
@@ -106,7 +106,6 @@ export async function receive(d,api,c,files,update){
   const saved=previous||await d.save(t,nonce,staff?'operator':'visitor',m.text||m.caption||'',key,name)
   if(!saved||saved.ticket!==t.id)return
   await deliver(d,api,c,t,saved,blob,'Telegram')
-  if(!staff)await api.send(uid,'Принято · '+sites[t.site]+' · №'+t.id).catch(()=>{})
 }
 
 function siteKeysMarkup(){return {reply_markup:siteKeys}}
