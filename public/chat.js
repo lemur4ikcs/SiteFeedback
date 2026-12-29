@@ -113,15 +113,50 @@ $('#link').onclick=async()=>{
 }
 $('#go').onclick=e=>{if(e.isTrusted)setTimeout(resetLink,100)}
 $('#attach').onclick=()=>upload.click()
-function reset(){upload.value='';$('#file').hidden=true}
-$('#file button').onclick=reset
-upload.onchange=()=>{
- const f=upload.files[0]
- if(!f)return reset()
- if(!f.size||f.size>5242880){reset();return notice('Выберите непустой файл до 5 МБ.')}
- $('#file span').textContent=f.name
- $('#file').hidden=false
+const preview=$('#file img')
+const isImage=file=>file.type.startsWith('image/')
+let attachment=null
+function reset(){
+  attachment=null
+  if(preview.src)URL.revokeObjectURL(preview.src)
+  preview.removeAttribute('src')
+  preview.hidden=true
+  $('#file span').textContent=''
+  $('#file').hidden=true
+  $('#file-error').hidden=true
 }
+function attach(file){
+  if(!file.size||file.size>5242880){
+    $('#file-error').hidden=false
+    return
+  }
+  reset()
+  attachment=file
+  $('#file span').textContent=file.name
+  if(isImage(file)){
+    preview.src=URL.createObjectURL(file)
+    preview.hidden=false
+  }
+  $('#file').hidden=false
+  field.focus()
+}
+preview.onerror=()=>{preview.hidden=true}
+$('#file button').onclick=()=>{reset();field.focus()}
+upload.onchange=()=>{
+  const file=upload.files[0]
+  upload.value=''
+  if(file)attach(file)
+}
+// Only handle explicit pastes inside the open chat. Leave text to the browser.
+document.addEventListener('paste',e=>{
+  if(!active||!expanded||$('form').hidden||!e.clipboardData)return
+  const {files,items}=e.clipboardData
+  const image=Array.from(files).find(isImage)||
+    Array.from(items||[]).find(item=>item.kind==='file'&&isImage(item))?.getAsFile()
+  if(!image)return
+  e.preventDefault()
+  attach(image)
+})
 field.onkeydown=e=>{
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}
 }
@@ -151,7 +186,7 @@ function enqueue(data,el){
 }
 $('form').onsubmit=e=>{
   e.preventDefault()
-  const file=upload.files[0],text=field.value.trim()
+  const file=attachment,text=field.value.trim()
   if(!text&&!file)return
   const data=new FormData()
   data.set('body',text);data.set('id',crypto.randomUUID());data.set('path',path)

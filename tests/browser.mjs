@@ -5,6 +5,52 @@ import {harness} from './fixture.js'
 import {handle,} from '../src/worker.js'
 import assert from 'node:assert/strict'
 const h=harness()
+async function checkImagePaste(page,chat){
+ const field=chat.locator('textarea')
+ const attachment=chat.locator('#file')
+ const preview=attachment.locator('img')
+ const screenshot=await chat.locator('header').screenshot()
+ const files=()=>h.calls.filter(c=>c.blob)
+ const paste=async()=>{
+   await page.evaluate(async bytes=>{
+     const png=new Blob([new Uint8Array(bytes)],{type:'image/png'})
+     await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+   },Array.from(screenshot))
+   await field.press('Control+v')
+   await preview.waitFor()
+   await preview.evaluate(img=>img.decode())
+ }
+ await field.fill('Вот')
+ await paste()
+ assert.equal(await field.inputValue(),'Вот')
+ assert.equal(files().length,1)
+ await attachment.locator('button').click()
+ assert.equal(await attachment.isHidden(),true)
+ await page.evaluate(()=>navigator.clipboard.writeText(' скриншот'))
+ await field.press('Control+v')
+ assert.equal(await field.inputValue(),'Вот скриншот')
+ assert.equal(await attachment.isHidden(),true)
+ await field.evaluate(el=>{
+   const data=new DataTransfer()
+   data.items.add(new File([new Uint8Array(5242881)],'big.png',{type:'image/png'}))
+   el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+ })
+ assert.equal(await attachment.isHidden(),true)
+ await chat.getByText('Выберите непустой файл до 5 МБ.').waitFor()
+ await paste()
+ assert.equal(files().length,1)
+ await field.press('Enter')
+ await chat.locator('#messages article').filter({hasText:'Вот скриншот'}).waitFor()
+ assert.equal(await attachment.isHidden(),true)
+ assert.equal(files().length,2)
+ assert.match(files()[1].name,/\.png$/i)
+ assert.equal(Buffer.from(await files()[1].blob.arrayBuffer()).toString('ascii',1,4),'PNG')
+ await paste()
+ await chat.locator('#send').click()
+ await chat.locator('#messages article.visitor').nth(2).waitFor()
+ assert.equal(files().length,3)
+ assert.equal(await attachment.isHidden(),true)
+}
 const server=createServer(async(req,res)=>{
   try{
     if(req.url.startsWith('/api/')){
@@ -46,6 +92,7 @@ try{
  await chat.locator('textarea').fill('Нужна помощь')
  await chat.locator('#send').click()
  await chat.locator('#messages').getByText(/Нужна помощь/).waitFor()
+ await checkImagePaste(p,chat)
  assert.equal(h.calls.filter(c=>c.method==='createForumTopic').length,1)
  await h.webhook({message:{chat:{id:-1001},from:{id:42},message_thread_id:201,text:'Ответ из Telegram'}})
  await chat.getByText('Ответ из Telegram',{exact:false}).waitFor()
@@ -75,7 +122,7 @@ try{
  await chat.locator('#close').click()
  await chat.locator('#launch').waitFor()
  assert.deepEqual(errors,[])
- console.log('PASS browser: setup, file, message, reply, isolation, mobile history, persistent resolution notice, follow-up')
+ console.log('PASS browser: setup, file, Ctrl+V images and text, reply, isolation, mobile history, persistent resolution notice, follow-up')
 }finally{
  await browser?.close()
  server.close()

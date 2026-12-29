@@ -18,6 +18,10 @@ section{padding:0 15px 15px;display:grid;gap:10px}
 #info:empty{display:none}
 #link,#go{width:100%;text-align:center;color:#126999;background:#e3f2fc;padding:12px 8px;border-radius:13px;font-size:14px}
 #file,form{display:flex;align-items:center;margin:0;gap:6px;min-width:0}
+#file img{width:64px;height:44px;object-fit:contain;flex:none;border-radius:6px;background:#e6eeeb}
+#file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#file-error{font-size:13px;color:#a52a18}
+#file button{flex:none;margin-left:auto}
 form{padding:8px;background:white;border-radius:18px;border:1px solid #dfe5e5}
 #attach,#file button{background:none;color:#3e5b55;padding:7px}
 #send{width:39px;height:39px;flex:none;border-radius:50%;padding:0;font-size:22px}
