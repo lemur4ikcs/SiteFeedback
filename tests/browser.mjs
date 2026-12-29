@@ -1,3 +1,4 @@
+import {checkEmbed} from './embed-browser.mjs'
 import {chromium} from 'playwright-core'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
@@ -208,6 +209,7 @@ try{
  await chat.locator('#close').click()
  await chat.locator('#launch').waitFor()
  await checkThemes(p)
+ await checkEmbed(browser)
  assert.deepEqual(errors,[])
  console.log('PASS browser: setup, file, Ctrl+V images and text, reply, isolation, mobile history, persistent resolution notice, follow-up')
 }finally{

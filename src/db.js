@@ -45,10 +45,10 @@ export function dbFor(db) {
       crypto.randomUUID().replaceAll('-','').slice(0,20),crypto.randomUUID())])
     return config()
   }
-  async function allowed(identity) {
+  async function allowed(identity,limit=20) {
     const now=Math.floor(Date.now()/60000)
     const row=await one('INSERT INTO rate VALUES(?,?,1) ON CONFLICT(identity) DO UPDATE SET count=CASE WHEN window_start=excluded.window_start THEN count+1 ELSE 1 END,window_start=excluded.window_start RETURNING count',identity,now)
-    return row.count<=20
+    return row.count<=limit
   }
   async function open(visitor,site,info,uid=null) {
     let t=await current(visitor,site)

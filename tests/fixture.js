@@ -16,7 +16,7 @@ function database(){
     batch(items){return items.map(s=>s.run())}
   }
 }
-export function harness(){
+export function harness(catalog){
   const db=database(), files=new Map()
   const env={DB:db,FILES:{get:key=>files.get(key),put:(k,v)=>files.set(k,v)},BOT_TOKEN:crypto.randomUUID(),SETUP_KEY:crypto.randomUUID()}
   const calls=[]
@@ -44,7 +44,7 @@ export function harness(){
   const request=(path,body,headers={})=>handle(new Request('https://support.example'+path,{
     method:body?'POST':'GET',headers:{Origin:'https://support.example',Cookie:session||'', 'X-Visitor':visitor,'X-Site':'sever',...headers},
     body:body instanceof FormData?body:JSON.stringify(body)
-  }),env,api)
+  }),env,api,catalog)
   async function setup(){
     const login=await request('/api/login',{password:env.SETUP_KEY})
     session=login.headers.get('Set-Cookie').split(';')[0]

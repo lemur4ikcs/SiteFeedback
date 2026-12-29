@@ -1,8 +1,59 @@
 const $=s=>document.querySelector(s)
-const {site,token,open,path}=Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
+const external=location.pathname==='/embed'
+const params=new URLSearchParams(external?location.search:location.hash.slice(1))
+const site=params.get('site'),path=params.get('path'),open=params.get('open')
+const host=external?params.get('parent'):location.origin
 const field=$('textarea'), log=$('#log'),upload=$('#upload')
+
+// Keep the visitor secret inside SiteFeedback. Project paths on a shared host
+// are NOT isolated from one another by the host's localStorage.
+function identity(){
+  const key='support:'+host+':'+site
+  const value=crypto.randomUUID()
+  try{
+    const previous=localStorage.getItem(key)
+    if(previous)return {value:previous,returning:true}
+    localStorage.setItem(key,value)
+    return {value}
+  }catch{}
+  if(external){
+    // CHIPS still works in some browsers that block third-party web storage.
+    const name='__Host-sfv-'+site+'-'+encodeURIComponent(host)+'='
+    const read=()=>document.cookie.split('; ').find(part=>part.startsWith(name))?.slice(name.length)
+    try{
+      const previous=read()
+      if(previous)return {value:previous,returning:true}
+      document.cookie=name+value+'; Path=/; Max-Age=2592000; Secure; SameSite=None; Partitioned'
+      if(read()===value)return {value}
+    }catch{}
+  }
+  return {value,temporary:true}
+}
+const {value:token,temporary,returning}=identity()
 const drafts='draft:'+site+':'+token
-let after=0,expanded=open==='true',active=true,unread=0,afterResolution=false,latest={},loading=false,rev=0,queue=Promise.resolve(),sending=0
+const nonce=crypto.randomUUID()
+let proof
+async function permission(){
+  if(!proof){
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(nonce+':'+token))
+    proof=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+  }
+  // Ask the loader on each request so a SPA path change invalidates its cache.
+  return new Promise((resolve,reject)=>{
+    const {port1,port2}=new MessageChannel()
+    const finish=data=>{
+      clearTimeout(timer)
+      port1.close()
+      if(!data?.grant)return reject(Error('Не удалось подключить поддержку для этой страницы.'))
+      $('#domain').textContent=$('#domain').title=data.name
+      resolve(data.grant)
+    }
+    const timer=setTimeout(()=>finish(null),12000)
+    port1.onmessage=e=>finish(e.data)
+    parent.postMessage({authorize:proof},host,[port2])
+  })
+}
+let after=0,expanded=open==='true',active=!external,unread=0,afterResolution=false,latest={},loading=false,rev=0,queue=Promise.resolve(),sending=0
 let interval=4000,nextCheck,linkTimer
 // Configuration is data only: fixed properties, hex colors and plain-text icons.
 const colorKeys=[
@@ -61,14 +112,15 @@ function display(value){
 }
 function toggle(value){
   display(value)
-  parent.postMessage({expanded:value},location.origin)
+  parent.postMessage({expanded:value},host)
   if(value){field.focus();refresh()}
 }
 $('#launch').onclick=()=>toggle(true)
 $('#close').onclick=()=>toggle(false)
 addEventListener('message',e=>{
-  if(e.source!==parent||e.origin!==location.origin||typeof e.data?.active!=='boolean'||typeof e.data.expanded!=='boolean')return
+  if(e.source!==parent||e.origin!==host||typeof e.data?.active!=='boolean'||typeof e.data.expanded!=='boolean')return
   const resume=!active&&e.data.active
+  const opening=!expanded&&e.data.expanded
   active=e.data.active
   if(e.data.design)applyDesign(e.data.design)
   const firstRender=$('#launch').hidden&&$('main').hidden
@@ -76,10 +128,19 @@ addEventListener('message',e=>{
     display(e.data.expanded)
     if(expanded&&!firstRender)field.focus()
   }
-  if(resume)refresh()
+  if(active&&(resume||firstRender||opening))refresh()
 })
 async function request(action,data){
-  const res=await fetch('/api/'+action,{headers:{'X-Visitor':token,'X-Site':site},method:data?'POST':'GET',body:data,cache:'no-store',signal:AbortSignal.timeout(data?90000:15000)})
+  const headers={'X-Visitor':token,'X-Site':site}
+  if(external){
+    headers['X-Widget-Origin']=host
+    headers['X-Widget-Nonce']=nonce
+    headers['X-Widget-Grant']=await permission()
+  }
+  const res=await fetch((external?'/api/widget/':'/api/')+action,{
+    headers,method:data?'POST':'GET',body:data,cache:'no-store',redirect:'error',
+    credentials:external?'omit':'same-origin',signal:AbortSignal.timeout(data?90000:15000)
+  })
   if(!res.ok){
     const err=await res.json().catch(()=>({}))
     throw Error(err.error||'Ошибка соединения. Повторите попытку.')
@@ -123,7 +184,7 @@ function append(m){
 function apply(data){
   const follow=!after||sending||log.scrollHeight-log.scrollTop-log.clientHeight<60
   for(const m of data.messages)if(m.id>after)append(m)
-  $('#domain').textContent=site+'.test'
+  if(!external)$('#domain').textContent=site+'.test'
   if(data.linked&&!latest.linked)resetLink()
   latest=data
   const spam=data.status==='spam'
@@ -136,10 +197,11 @@ function apply(data){
 }
 function schedule(){
   clearTimeout(nextCheck)
+  if(external&&!expanded&&!after&&!latest.linked)return
   if(active&&!document.hidden)nextCheck=setTimeout(refresh,expanded?interval:Math.max(interval,30000))
 }
 async function refresh(){
-  if(!active||document.hidden||loading||sending)return
+  if(!active||document.hidden||loading||sending||external&&!expanded&&!returning&&!after)return
   const version=rev
   loading=true
   try{
@@ -259,8 +321,15 @@ $('form').onsubmit=e=>{
 }
 try{field.value=sessionStorage.getItem(drafts)||''}catch{}
 // Wait for the host's initial settings before painting the launcher or chat.
-if(parent===window)display(expanded)
-else parent.postMessage('ready',location.origin)
-document.addEventListener('visibilitychange',refresh)
-window.addEventListener('online',refresh)
-refresh()
+async function start(){
+  if(external){
+    if(parent===window)return
+    await permission()
+    if(temporary)$('#storage').hidden=false
+  }
+  document.addEventListener('visibilitychange',refresh)
+  window.addEventListener('online',refresh)
+  if(parent===window){display(expanded);refresh()}
+  else parent.postMessage('ready',host)
+}
+start().catch(e=>console.warn('SiteFeedback:',e.message))

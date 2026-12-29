@@ -2,10 +2,14 @@
 import worker, {handle} from '../src/worker.js'
 import {telegram} from '../src/telegram.js'
 import {dbFor} from '../src/db.js'
+import {createRegistry} from '../src/sites.js'
+const testSites=createRegistry([{id:'quiz',name:'Quiz',urls:['https://owner.example/quiz/']}])
 
 export default {
   async fetch(request,env){
-    if(new URL(request.url).pathname!=='/api/connect')return worker.fetch(request,env)
+    const path=new URL(request.url).pathname
+    if(path==='/embed'||path.startsWith('/api/widget/'))return handle(request,env,null,testSites)
+    if(path!=='/api/connect')return worker.fetch(request,env)
     const config=await dbFor(env.DB).config()
     let legacyRejected=false, registered=false
     try {new Request('https://example.invalid/',{redirect:'error'})}

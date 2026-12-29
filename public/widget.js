@@ -45,12 +45,40 @@
   }
 
   function mount(site,expanded=false,options=window.SupportConfig){
-    const key='support:'+origin+':'+site
-    let token=crypto.randomUUID()
-    try{token=localStorage.getItem(key)||token;localStorage.setItem(key,token)}catch{}
+    const external=origin!==location.origin
     const frame=document.createElement('iframe')
     frame.title='Поддержка · '+site
-    frame.src=origin+'/chat#'+new URLSearchParams({site,token,open:String(expanded),path:location.pathname})
+    frame.referrerPolicy='origin'
+    if(external){
+      frame.style.visibility='hidden'
+      frame.src=origin+'/embed?'+new URLSearchParams({site,parent:location.origin})
+    }else{
+      frame.src=origin+'/chat#'+new URLSearchParams({site,open:String(expanded),path:location.pathname})
+    }
+
+    // Only the hosting page can make this CORS request with its browser Origin.
+    // The opaque proof is not the visitor's key. Never send cookies or the query.
+    let permission
+    async function authorize(proof,port){
+      const path=location.pathname
+      try{
+        if(!permission||permission.proof!==proof||permission.path!==path||permission.until<=Date.now()){
+          const body=new URLSearchParams({site,path,proof})
+          const response=await fetch(origin+'/api/widget/access',{
+            method:'POST',body,credentials:'omit',referrerPolicy:'origin',redirect:'error',
+            signal:AbortSignal.timeout(10000)
+          })
+          if(!response.ok)throw Error()
+          const {grant,name}=await response.json()
+          permission={proof,path,grant,name,until:Date.now()+12*60*1000}
+          frame.title='Поддержка · '+name
+        }
+        port.postMessage({grant:permission.grant,name:permission.name})
+      }catch{
+        port.postMessage(null)
+        console.warn('SiteFeedback: проверьте доступ к сервису, идентификатор и адрес сайта.')
+      }finally{port.close()}
+    }
     const system=matchMedia('(prefers-color-scheme: dark)')
     const events=new AbortController()
     const {signal}=events
@@ -108,7 +136,12 @@
     }
     addEventListener('message',e=>{
       if(e.origin!==origin||e.source!==frame.contentWindow)return
-      if(e.data==='ready')tell(true)
+      if(external&&e.ports[0]&&typeof e.data?.authorize==='string'&&/^[a-f0-9]{64}$/.test(e.data.authorize))
+        return authorize(e.data.authorize,e.ports[0])
+      if(e.data==='ready'){
+        frame.style.visibility='visible'
+        tell(true)
+      }
       if(typeof e.data?.expanded==='boolean')setOpen(e.data.expanded)
     },{signal})
     addEventListener('resize',resize,{signal})

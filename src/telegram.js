@@ -1,4 +1,4 @@
-import {limit,normalizeName,sites,actions,title} from './sites.js'
+import {limit,normalizeName,actions,title} from './sites.js'
 
 export class UserError extends Error {
   constructor(message,status=400){super(message);this.status=status}
@@ -90,7 +90,7 @@ export async function connect(d,api,c,origin) {
   return me.username
 }
 
-async function ensureTopic(d,api,c,t) {
+async function ensureTopic(d,api,c,t,catalog) {
   if(t.thread)return t.thread
   const lock=await d.one("UPDATE tickets SET lease=? WHERE id=? AND thread IS NULL AND lease<? AND status='open' RETURNING id",Date.now()+25000,t.id,Date.now())
   if(!lock){
@@ -99,20 +99,20 @@ async function ensureTopic(d,api,c,t) {
     throw new UserError('Тема создаётся, повторите отправку через несколько секунд.',503)
   }
   try{
-    const topic=await api.call('createForumTopic',{chat_id:c.staff,name:title(t)})
+    const topic=await api.call('createForumTopic',{chat_id:c.staff,name:title(t,catalog)})
     await d.run('UPDATE tickets SET thread=?,lease=0 WHERE id=?',topic.message_thread_id,t.id)
     return topic.message_thread_id
   }catch(e){await d.run('UPDATE tickets SET lease=0 WHERE id=?',t.id);throw e}
 }
 
 // Send fresh text and documents. Telegram usernames and forwarded headers stay private.
-export async function deliver(d,api,c,t,m,blob,source) {
+export async function deliver(d,api,c,t,m,blob,source,catalog) {
   if(!m||m.delivered)return
   const sent=[]
   if(m.role==='visitor'){
-    const thread=await ensureTopic(d,api,c,t)
+    const thread=await ensureTopic(d,api,c,t,catalog)
     const options={message_thread_id:thread,reply_markup:actions}
-    const header=[title(t),source,t.info].filter(Boolean).join('\n')
+    const header=[title(t,catalog),source,t.info].filter(Boolean).join('\n')
     if(header.length+m.body.length<4088)await api.send(c.staff,header+'\n\n'+m.body,options)
     else {
       await api.send(c.staff,header,options)
@@ -120,7 +120,7 @@ export async function deliver(d,api,c,t,m,blob,source) {
     }
     if(blob)await api.file(c.staff,blob,m.name,{message_thread_id:thread})
   }else if(t.uid){
-    const prefix=sites[t.site]
+    const prefix=catalog.names[t.site]||t.site
     const text=m.body?prefix+'\n\n'+m.body:prefix
     await d.run('DELETE FROM sessions WHERE uid=? AND (visitor<>? OR site<>?)',t.uid,t.visitor,t.site)
     if(blob&&text.length<=1024){

@@ -1,7 +1,7 @@
-import {sites,siteKeys,validSite,title,resolvedNotice} from './sites.js'
+import {title,resolvedNotice} from './sites.js'
 import {deliver,UserError} from './telegram.js'
 
-export async function receive(d,api,c,files,update){
+export async function receive(d,api,c,files,update,catalog){
   const q=update.callback_query
   if(q){
     const who=String(q.from.id)
@@ -9,9 +9,9 @@ export async function receive(d,api,c,files,update){
     const action=q.data||''
     const ack=text=>api.call('answerCallbackQuery',{callback_query_id:q.id,text}).catch(()=>{})
     if(chat?.type==='private' && !await d.blocked(who)){
-      if(action.startsWith('site:')&&validSite(action.slice(5))){
+      if(action.startsWith('site:')&&catalog.valid(action.slice(5))){
         await ack('Сайт выбран')
-        return start(d,api,who,action.slice(5))
+        return start(catalog,d,api,who,action.slice(5))
       }
       if(action.startsWith('answer:')){
         // Retire buttons on older messages without changing the active conversation.
@@ -37,7 +37,7 @@ export async function receive(d,api,c,files,update){
     }
     await ack(feedback)
     const topic={chat_id:c.staff,message_thread_id:t.thread}
-    await api.call('editForumTopic',{...topic,name:title({...t,status:action})}).catch(()=>{})
+    await api.call('editForumTopic',{...topic,name:title({...t,status:action},catalog)}).catch(()=>{})
     await api.call('closeForumTopic',topic).catch(()=>{})
     return
   }
@@ -60,14 +60,14 @@ export async function receive(d,api,c,files,update){
       const arg=m.text.split(/\s+/)[1]||''
       if(arg.startsWith('link_')){
         const link=await d.one('DELETE FROM links WHERE code=? AND expires>? RETURNING *',arg.slice(5),Date.now())
-        if(!link||await d.blocked(link.visitor))return api.send(uid,'Запросите новую ссылку на сайте.')
+        if(!link||!catalog.valid(link.site)||await d.blocked(link.visitor))return api.send(uid,'Запросите новую ссылку на сайте.')
         t=await d.open(link.visitor,link.site,'Переход с сайта',uid)
         if(t.status!=='open'||(t.uid&&t.uid!==uid))return api.send(uid,'Этот диалог недоступен.')
         await d.run('UPDATE tickets SET uid=? WHERE id=?',uid,t.id)
         await d.choose(uid,t.site,t.visitor)
-        return api.send(uid,sites[t.site]+' · Чат подключён. Продолжайте писать здесь. Ответы придут в оба чата.')
+        return api.send(uid,catalog.names[t.site]+' · Чат подключён. Продолжайте писать здесь. Ответы придут в оба чата.')
       }
-      return start(d,api,uid,arg)
+      return start(catalog,d,api,uid,arg)
     }
     // Telegram message IDs are unique within a chat. Old buttons predate the mapping.
     const reply=m.reply_to_message
@@ -77,14 +77,14 @@ export async function receive(d,api,c,files,update){
       const id=ref?.ticket||/^answer:(\d+)$/.exec(legacy)?.[1]
       if(id){
         t=await d.byId(id)
-        if(!t||t.uid!==uid||t.status!=='open'||await d.blocked(t.visitor))
+        if(!t||!catalog.valid(t.site)||t.uid!==uid||t.status!=='open'||await d.blocked(t.visitor))
           return api.send(uid,'Этот диалог недоступен.')
         await d.choose(uid,t.site,t.visitor)
       }
     }
     if(!t){
       const session=await d.one('SELECT * FROM sessions WHERE uid=?',uid)
-      if(!session)return api.send(uid,'Выберите сайт',siteKeysMarkup())
+      if(!session||!catalog.valid(session.site))return api.send(uid,'Выберите сайт',siteKeysMarkup(catalog))
       if(await d.blocked(session.visitor))return
       t=await d.open(session.visitor,session.site,'',uid)
       if(t.status!=='open')return
@@ -110,16 +110,16 @@ export async function receive(d,api,c,files,update){
   }
   const saved=previous||await d.save(t,nonce,staff?'operator':'visitor',m.text||m.caption||'',key,name)
   if(!saved||saved.ticket!==t.id)return
-  await deliver(d,api,c,t,saved,blob,'Telegram')
+  await deliver(d,api,c,t,saved,blob,'Telegram',catalog)
 }
 
-function siteKeysMarkup(){return {reply_markup:siteKeys}}
-async function start(d,api,uid,site){
-  if(!validSite(site)){
+function siteKeysMarkup(catalog){return {reply_markup:catalog.keyboard}}
+async function start(catalog,d,api,uid,site){
+  if(!catalog.valid(site)){
     await d.run('DELETE FROM sessions WHERE uid=?',uid)
-    return api.send(uid,'Выберите сайт',siteKeysMarkup())
+    return api.send(uid,'Выберите сайт',siteKeysMarkup(catalog))
   }
   const old=await d.one('SELECT visitor FROM tickets WHERE uid=? AND site=? ORDER BY id DESC LIMIT 1',uid,site)
   await d.choose(uid,site,old?.visitor||'tg:'+uid)
-  return api.send(uid,sites[site]+' · Опишите проблему или прикрепите файл до 5 МБ. Сменить сайт — /start.')
+  return api.send(uid,catalog.names[site]+' · Опишите проблему или прикрепите файл до 5 МБ. Сменить сайт — /start.')
 }
