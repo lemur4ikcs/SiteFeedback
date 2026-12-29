@@ -4,6 +4,55 @@ const field=$('textarea'), log=$('#log'),upload=$('#upload')
 const drafts='draft:'+site+':'+token
 let after=0,expanded=open==='true',active=true,unread=0,afterResolution=false,latest={},loading=false,rev=0,queue=Promise.resolve(),sending=0
 let interval=4000,nextCheck,linkTimer
+// Configuration is data only: fixed properties, hex colors and plain-text icons.
+const colorKeys=[
+  'accentColor','accentTextColor','headerColor','headerTextColor','backgroundColor',
+  'textColor','mutedColor','messageColor','messageTextColor','visitorColor','visitorTextColor',
+  'inputColor','inputTextColor','borderColor','telegramColor','telegramTextColor',
+  'linkColor','errorColor','badgeColor'
+]
+function contrast(hex){
+  const rgb=hex.length===4?hex.slice(1).replace(/./g,'$&$&'):hex.slice(1)
+  const [r,g,b]=rgb.match(/../g).map(pair=>{
+    const v=parseInt(pair,16)/255
+    return v<=.04045?v/12.92:((v+.055)/1.055)**2.4
+  })
+  return .2126*r+.7152*g+.0722*b>.179?'#000':'#fff'
+}
+function applyDesign(design){
+  const root=document.documentElement
+  const bottom=log.scrollHeight-log.scrollTop-log.clientHeight<60
+  root.dataset.theme=design.theme==='dark'?'dark':'light'
+  root.classList.toggle('glass',design.glass===true)
+  root.dataset.animation=['fade','slide'].includes(design.animation)?design.animation:'none'
+  const palette={}
+  for(const key of colorKeys){
+    if(typeof design[key]==='string'&&/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(design[key]))palette[key]=design[key]
+  }
+  if(palette.accentColor){
+    palette.accentTextColor??=contrast(palette.accentColor)
+    palette.headerColor??=palette.accentColor
+  }
+  if(palette.headerColor)palette.headerTextColor??=contrast(palette.headerColor)
+  for(const key of colorKeys)root.style.setProperty('--'+key,palette[key]||'')
+  for(const key of ['fontSize','messageRadius','inputRadius','buttonRadius','launcherRadius']){
+    root.style.setProperty('--'+key,/^\d{1,2}px$/.test(design[key])?design[key]:'')
+  }
+  const font=design.fontFamily
+  root.style.setProperty('--fontFamily',font&&/^[\p{L}\d _,-]+$/u.test(font)?font+', system-ui, sans-serif':'')
+  const icon=value=>typeof value==='string'&&Array.from(value).length<=4?value:''
+  $('.avatar').textContent=icon(design.avatarIcon)||'✳'
+  for(const [selector,value] of [['#launch',design.launcherIcon],['#attach',design.attachIcon],['#send',design.sendIcon]]){
+    const text=icon(value)
+    $(selector+' svg').toggleAttribute('hidden',!!text)
+    const span=$(selector+' span')
+    span.textContent=text
+    span.hidden=!text
+  }
+  root.style.setProperty('--avatarColor',palette.headerColor||'')
+  if(bottom)log.scrollTop=log.scrollHeight
+}
+
 function display(value){
   expanded=value
   $('#launch').hidden=value
@@ -18,10 +67,15 @@ function toggle(value){
 $('#launch').onclick=()=>toggle(true)
 $('#close').onclick=()=>toggle(false)
 addEventListener('message',e=>{
-  if(e.source!==parent||e.origin!==location.origin||typeof e.data?.active!=='boolean')return
+  if(e.source!==parent||e.origin!==location.origin||typeof e.data?.active!=='boolean'||typeof e.data.expanded!=='boolean')return
   const resume=!active&&e.data.active
   active=e.data.active
-  display(e.data.expanded)
+  if(e.data.design)applyDesign(e.data.design)
+  const firstRender=$('#launch').hidden&&$('main').hidden
+  if(firstRender||expanded!==e.data.expanded){
+    display(e.data.expanded)
+    if(expanded&&!firstRender)field.focus()
+  }
   if(resume)refresh()
 })
 async function request(action,data){
@@ -204,8 +258,9 @@ $('form').onsubmit=e=>{
   field.focus()
 }
 try{field.value=sessionStorage.getItem(drafts)||''}catch{}
-display(expanded)
-parent.postMessage('ready',location.origin)
+// Wait for the host's initial settings before painting the launcher or chat.
+if(parent===window)display(expanded)
+else parent.postMessage('ready',location.origin)
 document.addEventListener('visibilitychange',refresh)
 window.addEventListener('online',refresh)
 refresh()

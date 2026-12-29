@@ -4,7 +4,7 @@
 <title>Чат поддержки</title>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/chat.css">
 <script src="/chat.js" defer></script></head><body>
-<button id="launch" hidden aria-label="Открыть чат"><svg width="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M4 17a10 10 0 1 1 4 3l-6 2Z"/></svg><b hidden></b></button>
+<button id="launch" hidden aria-label="Открыть чат"><svg width="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17a10 10 0 1 1 4 3l-6 2Z"/></svg><span hidden></span><b hidden></b></button>
 <main hidden>
 <header><div class="avatar">✳</div><div><strong>Поддержка</strong><small id="domain"></small></div>
 <button id="close" aria-label="Свернуть чат">×</button></header>
@@ -14,13 +14,13 @@
 </div>
 <section>
 <p id="info" role="status"></p>
-<button id="link">Продолжить в Telegram ↗</button>
-<a id="go" hidden target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>
+<button id="link">Продолжить в Telegram <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 13 3M4 3h9v9"/></svg></button>
+<a id="go" hidden target="_blank" rel="noopener noreferrer">Открыть Telegram <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
 <div id="file" hidden><img hidden alt=""><span role="status"></span><button aria-label="Убрать файл">×</button></div>
 <p id="file-error" role="alert" hidden>Выберите непустой файл до 5 МБ.</p>
 <form><input id="upload" type="file" hidden>
-<button type="button" id="attach" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m20 11-9 9a6 6 0 0 1-8-9l9-9a4 4 0 1 1 6 6l-9 9a2 2 0 1 1-3-3l9-9"/></svg></button>
+<button type="button" id="attach" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m20 11-9 9a6 6 0 0 1-8-9l9-9a4 4 0 1 1 6 6l-9 9a2 2 0 1 1-3-3l9-9"/></svg><span hidden></span></button>
 <textarea aria-label="Сообщение" rows="1" maxlength="3800" placeholder="Напишите сообщение…"></textarea>
-<button id="send" aria-label="Отправить">↑</button></form>
+<button id="send" aria-label="Отправить"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V3M4 9l6-6 6 6"/></svg><span hidden></span></button></form>
 </section>
 </main></body></html>

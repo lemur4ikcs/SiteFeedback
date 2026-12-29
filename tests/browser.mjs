@@ -51,6 +51,83 @@ async function checkImagePaste(page,chat){
  assert.equal(files().length,3)
  assert.equal(await attachment.isHidden(),true)
 }
+async function checkThemes(page){
+  const example=new URL('/example',page.url()).href
+  await page.route(example,route=>route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html>
+    <html data-theme="dark"><head>
+    <script>window.SupportConfig={theme:'auto',accentColor:'#ffb032',borderRadius:'20px',
+      width:420,height:610,position:'bottom-left',fontFamily:'Georgia',fontSize:16,
+      launcher:false,avatarIcon:'☆',animation:'slide',shadow:'none',ignored:()=>{}}</script>
+    <script src="/widget.js" data-site="sever"></script></head>
+    <body><button onclick="SiteFeedback.widget.toggle()">Вопрос</button></body></html>`}))
+  await page.setViewportSize({width:1200,height:840})
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'})
+  await page.goto(example)
+  const frame=page.locator('iframe').first()
+  const chat=frame.contentFrame()
+  const style=(locator,prop)=>locator.evaluate((node,key)=>getComputedStyle(node)[key],prop)
+  const theme=name=>chat.locator('html[data-theme="'+name+'"]').waitFor({state:'attached'})
+  await theme('dark')
+  assert.equal(await frame.isHidden(),true)
+  await page.getByText('Вопрос').click()
+  await chat.getByText(/Ответ из Telegram/).waitFor()
+  const {width,height,x}=await frame.boundingBox()
+  assert.deepEqual([width,height,x],[420,610,36])
+  assert.equal(await style(frame,'borderRadius'),'20px')
+  assert.equal(await style(frame,'boxShadow'),'none')
+  assert.equal(await style(chat.locator('#send'),'backgroundColor'),'rgb(255, 176, 50)')
+  assert.equal(await style(chat.locator('#send'),'color'),'rgb(0, 0, 0)')
+  assert.equal(await style(chat.locator('main'),'animationName'),'none')
+  assert.match(await style(chat.locator('body'),'fontFamily'),/^Georgia/)
+  assert.equal(await style(chat.locator('body'),'fontSize'),'16px')
+  assert.equal(await chat.locator('.avatar').textContent(),'☆')
+  await chat.locator('#close').click()
+  await frame.waitFor({state:'hidden'})
+  await page.getByText('Вопрос').click()
+  const field=chat.locator('textarea')
+  await field.fill('Черновик')
+  await chat.locator('#upload').setInputFiles({name:'file.txt',mimeType:'text/plain',buffer:Buffer.from('test')})
+  await page.evaluate(()=>document.documentElement.removeAttribute('data-theme'))
+  await theme('light')
+  await page.emulateMedia({colorScheme:'dark'})
+  await theme('dark')
+  await page.evaluate(()=>document.body.classList.add('light'))
+  await theme('light')
+  await page.evaluate(()=>SiteFeedback.widget.update({
+    theme:'dark',launcher:true,launcherSize:52,launcherIcon:'+',launcherRadius:12,
+    width:'100%;color:red',fontFamily:'url(test)',accentColor:'invalid',avatarIcon:'<img src=x>',
+    backgroundColor:'url(test)',inputRadius:0,visitorColor:'#abc',position:'bottom-right'
+  }))
+  await theme('dark')
+  assert.equal(await style(chat.locator('main'),'backgroundColor'),'rgb(16, 27, 26)')
+  assert.equal(await style(chat.locator('#send'),'backgroundColor'),'rgb(118, 224, 188)')
+  assert.equal(await style(chat.locator('form'),'borderRadius'),'0px')
+  assert.equal(await style(chat.locator('.visitor').first(),'backgroundColor'),'rgb(170, 187, 204)')
+  assert.equal(await chat.locator('.avatar').textContent(),'✳')
+  assert.doesNotMatch(await style(chat.locator('body'),'fontFamily'),/Georgia|url/)
+  assert.equal(await field.inputValue(),'Черновик')
+  assert.equal(await chat.locator('#file span').textContent(),'file.txt')
+  assert.equal((await frame.boundingBox()).width,390)
+  await chat.locator('#close').click()
+  await chat.locator('#launch span').waitFor()
+  await page.waitForFunction(()=>document.querySelector('iframe').offsetWidth===52)
+  assert.equal((await frame.boundingBox()).width,52)
+  assert.equal(await style(frame,'borderRadius'),'12px')
+  assert.equal(await chat.locator('#launch span').textContent(),'+')
+  await chat.locator('#launch').click()
+  await field.press('Enter')
+  await chat.locator('#messages article').filter({hasText:'Черновик'}).waitFor()
+  assert.equal(await chat.locator('#file').isHidden(),true)
+  await page.evaluate(()=>{
+    SiteFeedback.widget.destroy()
+    delete window.SupportConfig
+    SiteFeedback.mount('forma',true)
+  })
+  await theme('light')
+  assert.equal(await style(chat.locator('#send'),'backgroundColor'),'rgb(6, 103, 81)')
+  assert.equal(await style(frame,'borderRadius'),'24px')
+  console.log('PASS browser: themed auto-mount, custom button, live theme switch, draft, file, invalid options and defaults')
+}
 const server=createServer(async(req,res)=>{
   try{
     if(req.url.startsWith('/api/')){
@@ -101,16 +178,25 @@ try{
  await confirmation.waitFor()
  assert.equal(await confirmation.count(),1)
  assert.equal(await chat.locator('#info').textContent(),'')
+ assert.equal(await chat.locator('.avatar').textContent(),'△')
  await p.getByText('forma.test',{exact:true}).click()
  await chat.locator('#domain').filter({hasText:'forma.test'}).waitFor()
  assert.equal(await chat.locator('#messages article').count(),0)
+ await chat.locator('html[data-theme=dark]').waitFor()
+ assert.equal(await chat.locator('.avatar').textContent(),'◫')
+ await p.getByText('zerno.test',{exact:true}).click()
+ await chat.locator('html.glass').waitFor()
+ assert.equal(await chat.locator('.avatar').textContent(),'◉')
  await p.getByText('sever.test',{exact:true}).click()
  await chat.getByText(/Ответ из Telegram/).waitFor()
+ assert.equal(await chat.locator('.avatar').textContent(),'△')
  await p.setViewportSize({width:375,height:812})
  await p.reload()
  await chat.locator('#launch').click()
  await chat.getByText(/Ответ из Telegram/).waitFor()
  await confirmation.waitFor()
+ const mobile=await p.locator('iframe:visible').boundingBox()
+ assert.deepEqual([mobile.width,mobile.height],[375,812])
  await chat.locator('textarea').fill('Новый вопрос')
  await chat.locator('#send').click()
  await chat.locator('#messages article').filter({hasText:'Новый вопрос'}).waitFor()
@@ -121,6 +207,7 @@ try{
  assert.equal(h.calls.filter(c=>c.method==='createForumTopic').length,2)
  await chat.locator('#close').click()
  await chat.locator('#launch').waitFor()
+ await checkThemes(p)
  assert.deepEqual(errors,[])
  console.log('PASS browser: setup, file, Ctrl+V images and text, reply, isolation, mobile history, persistent resolution notice, follow-up')
 }finally{
